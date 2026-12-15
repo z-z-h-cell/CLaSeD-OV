@@ -1,24 +1,37 @@
-# base config
+# Base configuration for CLaSeD-OV (training-free open-vocabulary segmentation).
 
 model = dict(
     type='CLaSeDOVSegmentation',
-    model_type='SAM3',
-    
-    # Splice-then-Segment parameters.
-    use_splice_then_segment=True,
-    affinity_cos_factor=1.2,
-    refine_negative=True,
-    
-    # Dual-head fusion parameters.
-    dual_head_fusion=True,
-    fusion_alpha=0.5,
+    model_type='CLaSeD-OV',
+    checkpoint_path='weights/sam3/sam3.pt',
+
+    # Cross-layer visual feature fusion (0-based ViT block indices: 23=Layer 24, 31=Layer 32).
+    # Set fusion_alpha=1.0 to recover final-layer-only SAM 3 / SegEarth-OV3 visual encoding.
+    fusion_layers=(23, 31),
+    fusion_alpha=0.8,
+    fusion_weights=None,
+
+    # Prompt-conditioned dual-head decoding (SAM 3 / SegEarth-OV3 paradigm).
+    use_transformer_decoder=True,
+    use_sem_seg=True,
+    use_presence_score=True,
+
+    # Multi-exposure view aggregation.
+    # Use (1.0,) for the single-view deployment default (CLaSeD-OV-S),
+    # or (1.0, 1.2, 0.8) for the full 3-view variant (CLaSeD-OV).
+    exposure_factors=(1.0, 1.2, 0.8),
+    exposure_agg='max',  # choices: 'max', 'mean', 'lse'
+
+    # Laplacian-guided background threshold modulation.
+    # Set laplacian_lambda=0.0 to disable.
+    laplacian_lambda=0.5,
 )
 
 test_evaluator = dict(type='IoUMetric', iou_metrics=['mIoU'])
 
 default_scope = 'mmseg'
 env_cfg = dict(
-    cudnn_benchmark=True,
+    cudnn_benchmark=False,
     mp_cfg=dict(mp_start_method='fork', opencv_num_threads=0),
     dist_cfg=dict(backend='nccl'),
 )

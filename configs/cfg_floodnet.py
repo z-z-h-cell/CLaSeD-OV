@@ -1,10 +1,10 @@
 _base_ = './base_config.py'
 
-# model settings
+# model settings (matched thresholds aligned with SegEarth-OV3 grid evaluation)
 model = dict(
     classname_path='./configs/cls_floodnet.txt',
-    confidence_threshold=0.80,
-    prob_thd=0.10,
+    confidence_threshold=0.50,
+    prob_thd=0.20,
 )
 
 # dataset settings
