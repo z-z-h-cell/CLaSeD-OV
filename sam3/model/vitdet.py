@@ -792,6 +792,12 @@ class ViT(nn.Module):
         self.ln_pre = norm_layer(embed_dim) if ln_pre else nn.Identity()
         self.ln_post = norm_layer(embed_dim) if ln_post else nn.Identity()
 
+        # Configurable cross-layer visual feature fusion (CLaSeD-OV).
+        # 0-based ViT block indices: 23 = Layer 24, 31 = Layer 32 (final block).
+        self.fusion_layers = (23, 31)
+        self.fusion_alpha = 0.8
+        self.fusion_weights = None
+
         self.apply(self._init_weights)
 
         if compile_mode is not None:
@@ -833,27 +839,50 @@ class ViT(nn.Module):
         x = self.ln_pre(x)
 
         outputs = []
-        feat_24 = None
+        last_id = self.full_attn_ids[-1]
+        fusion_layers = tuple(self.fusion_layers) if self.fusion_layers is not None else (last_id,)
+        use_explicit_weights = self.fusion_weights is not None
+        if use_explicit_weights:
+            assert len(self.fusion_weights) == len(fusion_layers), (
+                f"fusion_weights length ({len(self.fusion_weights)}) must match "
+                f"fusion_layers length ({len(fusion_layers)})."
+            )
+            cache_ids = {idx for idx in fusion_layers if idx != last_id}
+        else:
+            interm_ids = [idx for idx in fusion_layers if idx != last_id]
+            cache_ids = set(interm_ids) if (len(interm_ids) > 0 and self.fusion_alpha < 1.0) else set()
+
+        cached_feats = {}
         for i, blk in enumerate(self.blocks):
             if self.use_act_checkpoint and self.training:
                 x = checkpoint.checkpoint(blk, x, use_reentrant=False)
             else:
                 x = blk(x)
-                
-            # Cache the layer-24 feature, whose zero-based index is 23.
-            if i == 23:
-                feat_24 = x
-                
-            if (i == self.full_attn_ids[-1]) or (
+
+            # Cache configured intermediate layer features prior to ln_post.
+            if i in cache_ids:
+                cached_feats[i] = x
+
+            if (i == last_id) or (
                 self.return_interm_layers and i in self.full_attn_ids
             ):
-                if i == self.full_attn_ids[-1]:
-                    # Residual fusion weights for the final and layer-24 features.
-                    w_32 = 0.8
-                    w_24 = 0.2
-                    if feat_24 is not None:
-                        x = w_32 * x + w_24 * feat_24
-                        
+                if i == last_id:
+                    if use_explicit_weights:
+                        fused = None
+                        for idx, w in zip(fusion_layers, self.fusion_weights):
+                            feat = x if idx == last_id else cached_feats[idx]
+                            term = float(w) * feat
+                            fused = term if fused is None else fused + term
+                        x = fused
+                    elif len(cache_ids) > 0:
+                        w_last = float(self.fusion_alpha)
+                        w_interm = (1.0 - w_last) / len(cache_ids)
+                        fused = w_last * x
+                        for idx in fusion_layers:
+                            if idx in cached_feats:
+                                fused = fused + w_interm * cached_feats[idx]
+                        x = fused
+
                     x = self.ln_post(x)
 
                 feats = x[:, s:]
