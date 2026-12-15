@@ -9,7 +9,7 @@ Open-vocabulary remote sensing semantic segmentation aims to assign pixel-level 
 ## Highlights
 
 - **Training-free & zero-parameter**: Keeps SAM 3 (`sam3.pt`, PE-L+/14) completely frozen with deterministic inference.
-- **Cross-layer visual feature fusion**: Query-independent `0.2 * Layer 24 + 0.8 * Layer 32` fusion (`fusion_alpha=0.8`) prior to dual-head decoding.
+- **Cross-layer visual feature fusion**: Query-independent fusion of intermediate-layer spatial tokens and final-layer semantic tokens prior to prompt-conditioned dual-head decoding.
 - **Deployment-oriented variants**:
   - **`CLaSeD-OV-S` (1-view)**: Single-view inference with `+2.0%` latency overhead and identical peak VRAM.
   - **`CLaSeD-OV` (3-view)**: Adds exposure-diversified views `(1.0, 1.2, 0.8)` for maximum accuracy under challenging illumination.
