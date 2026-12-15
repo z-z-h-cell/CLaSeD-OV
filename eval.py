@@ -2,6 +2,7 @@ import os
 import os.path as osp
 import argparse
 import openpyxl
+import torch
 from mmengine.runner import Runner
 from mmengine.config import Config, DictAction
 
@@ -11,14 +12,14 @@ import custom_datasets
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description='CorrCLIP evaluation with MMSeg')
+        description='CLaSeD-OV evaluation with MMSegmentation')
     parser.add_argument('config', default='./configs/cfg_loveda.py')
     parser.add_argument(
         '--show', action='store_true', help='show prediction results')
     parser.add_argument(
         '--show_dir',
         default='./show_dir/',
-        help='directory to save visualizaion images')
+        help='directory to save visualization images')
     parser.add_argument(
         '--out',
         type=str,
@@ -99,6 +100,9 @@ def trigger_visualization_hook(cfg, args):
 
 def main():
     args = parse_args()
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
     print(os.getcwd())
     cfg = Config.fromfile(args.config)
     cfg.launcher = args.launcher
